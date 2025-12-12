@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="dashboard-container">
+    <div class="row">
+        <!-- Left column: Camera feed -->
+        <div class="col video-col">
+            <div class="video-container">
+                <h3>Camera Feed <small id="fps-counter">0 fps</small></h3>
+                <img id="camera-feed" src="{{ url_for('video_feed') }}" 
+                     alt="Camera Feed" 
+                     onerror="handleCameraError()" 
+                     style="max-width: 100%; height: auto; display: block;">
+                <div id="camera-status" style="margin-top: 10px;"></div>
+                <button id="refresh-camera" class="btn btn-sm btn-info" style="margin-top: 5px;">Refresh Camera</button>
+            </div>
+        </div>
+
+        <!-- Right column: Controls and Status -->
+        <div class="col controls-col">
+            <div class="status-panel">
+                <h3>System Status</h3>
+                <div class="status-indicator" id="status-indicator">
+                    <span id="status-text">Welcome {{ user_name }}!</span><br>
+                    <span id="alert-indicator"></span>
+                </div>
+                <div class="vehicle-status" id="vehicle-status">Vehicle Status: Loading...</div>
+                <div class="action-buttons" style="margin-top: 10px;">
+                    <button id="emergency-btn" class="btn btn-danger">EMERGENCY STOP</button>
+                    <a href="{{ url_for('logout') }}" class="btn btn-secondary">Logout</a>
+                </div>
+            </div>
+
+            <div class="otp-panel" style="margin-top: 20px;">
+                <h3>Temporary Authorization</h3>
+                <div class="form-group">
+                    <label for="otp-code">Enter Mobile App Access Code:</label>
+                    <input type="text" id="otp-code" placeholder="6-digit code" class="form-control">
+                    <button id="verify-otp" class="btn btn-primary" style="margin-top: 5px;">Verify Code</button>
+                </div>
+                <div id="otp-status" style="margin-top: 5px;">No active temporary access</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        function updateStatus() {
+            fetch('/status')
+                .then(response => response.json())
+                .then(data => {
+                    document.getElementById('status-text').textContent = data.status_text;
+                    document.getElementById('alert-indicator').textContent = data.alert_text;
+                    document.getElementById('alert-indicator').style.color = data.alert_color;
+                    document.getElementById('vehicle-status').textContent = data.vehicle_status;
+                    document.getElementById('otp-status').textContent = data.otp_status;
+                    document.getElementById('otp-status').style.color = data.otp_color;
+                });
+        }
+
+        document.getElementById('emergency-btn').addEventListener('click', function () {
+            fetch('/emergency_stop', { method: 'POST' })
+                .then(response => response.json())
+                .then(data => {
+                    alert(data.message);
+                });
+        });
+
+        document.getElementById('verify-otp').addEventListener('click', function () {
+            const otp = document.getElementById('otp-code').value;
+            fetch('/verify_otp', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: `otp=${encodeURIComponent(otp)}`
+            })
+                .then(response => response.json())
+                .then(data => {
+                    alert(data.message);
+                    if (data.success) updateStatus();
+                });
+        });
+
+        document.getElementById('refresh-camera').addEventListener('click', function () {
+            fetch('/restart_camera', { method: 'POST' })
+                .then(response => response.json())
+                .then(data => {
+                    alert(data.success ? "Camera restarted." : "Failed to restart camera.");
+                    const feed = document.getElementById('camera-feed');
+                    feed.src = feed.src.split('?')[0] + '?' + new Date().getTime();
+                    updateCameraStatus();
+                });
+        });
+
+        function handleCameraError() {
+            const feed = document.getElementById('camera-feed');
+            const statusElement = document.getElementById('camera-status');
+
+            statusElement.innerHTML = '<span style="color: orange;">🔃 Reconnecting to camera...</span>';
+
+            setTimeout(() => {
+                feed.src = feed.src.split('?')[0] + '?' + new Date().getTime();
+                updateCameraStatus();
+            }, 2000);
+        }
+
+        function updateCameraStatus() {
+            fetch('/camera_status')
+                .then(response => response.json())
+                .then(data => {
+                    const statusElement = document.getElementById('camera-status');
+                    if (!data.active || data.error) {
+                        statusElement.innerHTML = '<span style="color: red;">⚠️ Camera not active or error occurred</span>';
+                    } else {
+                        statusElement.innerHTML = '<span style="color: green;">✔ Camera is active and streaming</span>';
+                    }
+                })
+                .catch(err => {
+                    document.getElementById('camera-status').innerHTML = '<span style="color: red;">⚠️ Status unavailable</span>';
+                });
+        }
+
+        updateStatus();
+        updateCameraStatus();
+        setInterval(updateStatus, 1000);
+        setInterval(updateCameraStatus, 5000);
+    });
+
+    let lastFrameTime = 0;
+    let frameTimes = [];
+    const fpsElement = document.getElementById('fps-counter');
+
+    document.getElementById('camera-feed').onload = function () {
+        const now = performance.now();
+        if (lastFrameTime > 0) {
+            frameTimes.push(now - lastFrameTime);
+            if (frameTimes.length > 10) frameTimes.shift();
+            const avgFrameTime = frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length;
+            const fps = 1000 / avgFrameTime;
+            fpsElement.textContent = Math.round(fps) + ' fps';
+        }
+        lastFrameTime = now;
+    };
+
+    function checkStream() {
+        const feed = document.getElementById('camera-feed');
+        if (performance.now() - lastFrameTime > 2000 && lastFrameTime > 0) {
+            console.log('Stream stalled, reconnecting...');
+            feed.src = feed.src.split('?')[0] + '?' + Date.now();
+        }
+    }
+
+    setInterval(checkStream, 1000);
+</script>
+{% endblock %}

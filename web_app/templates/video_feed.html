@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SDV Camera Feed</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 0; background-color: #f5f5f5; }
+        .container { max-width: 800px; margin: 20px auto; padding: 20px; background-color: white; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        h1 { color: #333; text-align: center; }
+        .camera-feed { position: relative; width: 100%; margin: 20px 0; }
+        .camera-feed img { width: 100%; border-radius: 4px; border: 1px solid #ddd; background-color: #000; }
+        .status-bar { display: flex; justify-content: space-between; padding: 10px; background-color: #f0f0f0; border-radius: 4px; margin-bottom: 20px; }
+        .status-item { flex: 1; text-align: center; padding: 5px; }
+        .alert { color: #d9534f; font-weight: bold; }
+        .authorized { color: #5cb85c; font-weight: bold; }
+        .temporary { color: #f0ad4e; font-weight: bold; }
+        .controls { display: flex; justify-content: center; gap: 10px; margin-top: 20px; }
+        button { padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        .emergency-btn { background-color: #d9534f; color: white; }
+        .logout-btn { background-color: #5bc0de; color: white; }
+        .stream-controls { margin-top: 10px; display: flex; justify-content: center; gap: 10px; }
+        .stream-btn { padding: 5px 10px; border-radius: 4px; cursor: pointer; font-weight: bold; border: none; background-color: #e7e7e7; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>SDV Authentication System</h1>
+
+        <div class="status-bar">
+            <div class="status-item">Status: <span id="status-text">Waiting for authentication...</span></div>
+            <div class="status-item">Vehicle: <span id="vehicle-status">Disconnected</span></div>
+            <div class="status-item">Mode: <span id="mode-status">Simulation</span></div>
+        </div>
+
+        <div class="camera-feed">
+            <img id="camera-feed" src="" alt="Camera Feed">
+        </div>
+
+        <div class="stream-controls">
+            <button class="stream-btn" id="ws-btn">WebSocket Stream</button>
+            <button class="stream-btn" id="h264-btn">H.264 Stream</button>
+            <button class="stream-btn" id="mjpeg-btn">MJPEG Stream</button>
+        </div>
+
+        <div class="controls">
+            <button class="emergency-btn" id="emergency-btn">EMERGENCY STOP</button>
+            <button class="logout-btn" id="logout-btn">Logout</button>
+        </div>
+    </div>
+
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <script>
+        const socket = io();
+        let currentStream = null;
+        const feedElement = document.getElementById('camera-feed');
+
+        function startWSStream() {
+            stopCurrentStream();
+            console.log("Starting WebSocket stream");
+
+            socket.on('video_frame', (data) => {
+                const blob = new Blob([data.image], { type: 'image/jpeg' });
+                const imageUrl = URL.createObjectURL(blob);
+                feedElement.src = imageUrl;
+                socket.emit('request_frame');
+            });
+
+            socket.emit('request_frame');
+            currentStream = 'ws';
+        }
+
+        function startH264Stream() {
+            stopCurrentStream();
+            console.log("Starting H.264 stream");
+            feedElement.src = '/h264_feed';
+            currentStream = 'h264';
+        }
+
+        function startMJPEGStream() {
+            stopCurrentStream();
+            console.log("Starting MJPEG stream");
+            feedElement.src = "/video_feed";
+            currentStream = 'mjpeg';
+        }
+
+        function stopCurrentStream() {
+            if (currentStream === 'ws') {
+                socket.off('video_frame');
+            } else {
+                feedElement.src = '';
+            }
+        }
+
+        document.getElementById('ws-btn').addEventListener('click', startWSStream);
+        document.getElementById('h264-btn').addEventListener('click', startH264Stream);
+        document.getElementById('mjpeg-btn').addEventListener('click', startMJPEGStream);
+
+        document.getElementById('emergency-btn').addEventListener('click', () => {
+            fetch('/emergency_stop', { method: 'POST' });
+        });
+
+        document.getElementById('logout-btn').addEventListener('click', () => {
+            fetch('/logout', { method: 'POST' })
+                .then(() => window.location.href = '/login');
+        });
+
+        function updateStatus() {
+            fetch('/get_status')
+                .then(response => response.json())
+                .then(data => {
+                    document.getElementById('status-text').textContent = data.status;
+                    document.getElementById('vehicle-status').textContent = data.vehicle_status;
+                    document.getElementById('mode-status').textContent = data.mode;
+
+                    const statusElement = document.getElementById('status-text');
+                    statusElement.className = '';
+
+                    if (data.status.includes('Authorized')) statusElement.classList.add('authorized');
+                    else if (data.status.includes('Unauthorized')) statusElement.classList.add('alert');
+                    else if (data.status.includes('Temporary')) statusElement.classList.add('temporary');
+                });
+        }
+
+        setInterval(updateStatus, 1000);
+        startWSStream();
+    </script>
+</body>
+</html>

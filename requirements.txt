@@ -1,0 +1,15 @@
+opencv-python
+opencv-contrib-python
+numpy
+pandas
+mediapipe
+mysql-connector-python
+pillow
+face_recognition
+pyttsx3
+python-can         
+pycaw
+comtypes
+SpeechRecognition
+PyAudio
+tensorflow

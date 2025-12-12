@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SDV Authentication Dashboard</title>
+    <style>
+        body { font-family: Arial, sans-serif; }
+        .container { display: flex; flex-direction: column; }
+        .video-container { margin: 20px; }
+        .status-container { margin: 20px; padding: 20px; background: #f0f0f0; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>SDV Authentication Dashboard</h1>
+        <div class="video-container">
+            <img src="{{ url_for('video_feed') }}" width="640" height="480">
+        </div>
+        <div class="status-container">
+            <h2>System Status</h2>
+            <div id="status-display">Loading...</div>
+        </div>
+    </div>
+    <script>
+        function updateStatus() {
+            fetch('/status')
+                .then(response => response.json())
+                .then(data => {
+                    let statusText = `
+                        <p><strong>Authorization:</strong> ${data.authorized ? 'Authorized' : 'Not Authorized'}</p>
+                        <p><strong>Engine Status:</strong> ${data.engine_status ? 'Running' : 'Stopped'}</p>
+                        <p><strong>Security Status:</strong> ${data.unauthorized_detected ? 'ALERT: Unauthorized detected!' : 'Normal'}</p>
+                        <p><strong>Temporary Access:</strong> ${data.temp_authorized ? 'Active' : 'Inactive'}</p>
+                    `;
+                    document.getElementById('status-display').innerHTML = statusText;
+                });
+        }
+        
+        setInterval(updateStatus, 1000);
+        updateStatus();
+    </script>
+</body>
+</html>

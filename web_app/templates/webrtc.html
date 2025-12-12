@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SDV WebRTC Stream</title>
+    <script src="https://webrtc.github.io/adapter/adapter-latest.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        #container { max-width: 800px; margin: 0 auto; }
+        #video { width: 100%; background: #000; }
+        #status { margin-top: 10px; padding: 10px; background: #f0f0f0; }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <h1>SDV Live Stream (WebRTC)</h1>
+        <video id="video" autoplay playsinline></video>
+        <div id="status">Connecting...</div>
+    </div>
+
+    <script>
+        const video = document.getElementById('video');
+        const statusDiv = document.getElementById('status');
+        let pc = null;
+
+        async function start() {
+            try {
+                statusDiv.textContent = 'Starting WebRTC connection...';
+                
+                // Create peer connection
+                pc = new RTCPeerConnection({
+                    iceServers: [
+                        { urls: 'stun:stun.l.google.com:19302' }
+                    ]
+                });
+
+                // Handle ICE candidates
+                pc.onicecandidate = event => {
+                    if (event.candidate) {
+                        console.log('ICE candidate:', event.candidate);
+                    }
+                };
+
+                // Handle track events
+                pc.ontrack = event => {
+                    if (event.track.kind === 'video') {
+                        video.srcObject = event.streams[0];
+                        statusDiv.textContent = 'Stream connected';
+                    }
+                };
+
+                // Create offer
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+
+                // Send offer to server
+                const response = await fetch('/offer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        sdp: pc.localDescription.sdp,
+                        type: pc.localDescription.type
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to negotiate WebRTC connection');
+                }
+
+                const answer = await response.json();
+                await pc.setRemoteDescription(
+                    new RTCSessionDescription(answer)
+                );
+
+            } catch (error) {
+                console.error('WebRTC error:', error);
+                statusDiv.textContent = 'Error: ' + error.message;
+                if (pc) pc.close();
+            }
+        }
+
+        // Clean up on page unload
+        window.addEventListener('beforeunload', () => {
+            if (pc) pc.close();
+        });
+
+        // Start connection
+        start();
+    </script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+# Ignore large files and folders
+SDV_FINAL_PAPER.pdf
+gesture_model.h5
+face_model.pkl
+keypoint_classification_EN.ipynb
+PyAudio-0.2.11-cp310-cp310-win_amd64.whl
+train_dataset.ipynb
+my_model.keras
+StudioProjects/   #https://github.com/Alchemist70/sdv_otp_app
+sounds/
+model/
+face_recognition_web/
+__pycache__/
+*.log
+*.zip
+*.tar
+*.tar.gz
+*.mp4
+*.wav
+*.pkl
+*.h5
+*.keras
+venv/
+
+#Other files can be found at https://github.com/Alchemist70/sdv_large_files
